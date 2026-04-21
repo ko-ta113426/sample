@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TODO App - Haskell + Scotty</title>
+  <style>
+    /* ============================================
+       リセット & 基本スタイル
+    ============================================ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 40px 20px;
+      color: #333;
+    }
+
+    /* ============================================
+       コンテナ
+    ============================================ */
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* ============================================
+       ヘッダー
+    ============================================ */
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .header h1 {
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    .header p {
+      color: rgba(255,255,255,0.8);
+      font-size: 0.95rem;
+      margin-top: 6px;
+    }
+
+    .lambda-icon {
+      font-size: 1.8rem;
+      margin-right: 8px;
+    }
+
+    /* ============================================
+       カード
+    ============================================ */
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+      overflow: hidden;
+    }
+
+    /* ============================================
+       入力エリア
+    ============================================ */
+    .input-area {
+      padding: 24px 24px 20px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .input-row input {
+      flex: 1;
+      padding: 14px 18px;
+      font-size: 1rem;
+      border: 2px solid #e8e8e8;
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      color: #333;
+    }
+
+    .input-row input:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102,126,234,0.15);
+    }
+
+    .input-row input::placeholder {
+      color: #aaa;
+    }
+
+    .btn-add {
+      padding: 14px 24px;
+      font-size: 1rem;
+      font-weight: 600;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.2s, opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-add:hover {
+      box-shadow: 0 4px 16px rgba(102,126,234,0.4);
+      opacity: 0.95;
+    }
+
+    .btn-add:active {
+      transform: scale(0.97);
+    }
+
+    /* ============================================
+       フィルタータブ
+    ============================================ */
+    .filter-bar {
+      display: flex;
+      padding: 0 24px;
+      border-bottom: 1px solid #f0f0f0;
+      gap: 4px;
+    }
+
+    .filter-btn {
+      padding: 14px 20px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+      color: #888;
+      transition: color 0.2s, border-color 0.2s;
+      margin-bottom: -1px;
+    }
+
+    .filter-btn.active {
+      color: #667eea;
+      border-bottom-color: #667eea;
+      font-weight: 700;
+    }
+
+    .filter-btn:hover:not(.active) {
+      color: #555;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #f0f0f0;
+      color: #666;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 99px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 6px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .filter-btn.active .badge {
+      background: rgba(102,126,234,0.15);
+      color: #667eea;
+    }
+
+    /* ============================================
+       TODO リスト
+    ============================================ */
+    .todo-list {
+      min-height: 200px;
+      position: relative;
+    }
+
+    /* 空状態 */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+      color: #aaa;
+      text-align: center;
+    }
+
+    .empty-state .icon {
+      font-size: 3.5rem;
+      margin-bottom: 16px;
+      opacity: 0.5;
+    }
+
+    .empty-state p {
+      font-size: 1rem;
+    }
+
+    /* ローディング */
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+      color: #aaa;
+      gap: 12px;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid #e8e8e8;
+      border-top-color: #667eea;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ============================================
+       TODO アイテム
+    ============================================ */
+    .todo-item {
+      display: flex;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid #f5f5f5;
+      gap: 14px;
+      transition: background 0.15s;
+      animation: slideIn 0.2s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .todo-item:last-child {
+      border-bottom: none;
+    }
+
+    .todo-item:hover {
+      background: #fafafa;
+    }
+
+    /* チェックボタン */
+    .check-btn {
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid #ddd;
+      background: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      color: transparent;
+      font-size: 0.8rem;
+    }
+
+    .check-btn:hover {
+      border-color: #667eea;
+      background: rgba(102,126,234,0.08);
+      color: #667eea;
+    }
+
+    .todo-item.completed .check-btn {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    /* テキストエリア */
+    .todo-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .todo-title {
+      font-size: 1rem;
+      color: #333;
+      word-break: break-word;
+      line-height: 1.4;
+    }
+
+    .todo-item.completed .todo-title {
+      color: #bbb;
+      text-decoration: line-through;
+    }
+
+    .todo-date {
+      font-size: 0.75rem;
+      color: #ccc;
+      margin-top: 3px;
+    }
+
+    /* 編集入力 */
+    .edit-input {
+      font-size: 1rem;
+      width: 100%;
+      padding: 6px 10px;
+      border: 2px solid #667eea;
+      border-radius: 6px;
+      outline: none;
+      color: #333;
+    }
+
+    /* アクションボタン */
+    .actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .todo-item:hover .actions {
+      opacity: 1;
+    }
+
+    .action-btn {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: background 0.15s, transform 0.1s;
+      background: none;
+    }
+
+    .action-btn:active {
+      transform: scale(0.9);
+    }
+
+    .action-btn.edit-btn {
+      color: #667eea;
+    }
+
+    .action-btn.edit-btn:hover {
+      background: rgba(102,126,234,0.12);
+    }
+
+    .action-btn.save-btn {
+      color: #22c55e;
+    }
+
+    .action-btn.save-btn:hover {
+      background: rgba(34,197,94,0.12);
+    }
+
+    .action-btn.cancel-btn {
+      color: #f59e0b;
+    }
+
+    .action-btn.cancel-btn:hover {
+      background: rgba(245,158,11,0.12);
+    }
+
+    .action-btn.delete-btn {
+      color: #ef4444;
+    }
+
+    .action-btn.delete-btn:hover {
+      background: rgba(239,68,68,0.12);
+    }
+
+    /* ============================================
+       フッター (統計 + 一括操作)
+    ============================================ */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-top: 1px solid #f0f0f0;
+      font-size: 0.85rem;
+      color: #aaa;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .footer-stats span {
+      color: #667eea;
+      font-weight: 700;
+    }
+
+    .btn-clear {
+      background: none;
+      border: none;
+      color: #ccc;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: color 0.2s;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .btn-clear:hover {
+      color: #ef4444;
+      background: rgba(239,68,68,0.08);
+    }
+
+    /* ============================================
+       トースト通知
+    ============================================ */
+    .toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toast {
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+      animation: toastIn 0.3s ease-out, toastOut 0.3s ease-in 2.4s forwards;
+      max-width: 300px;
+    }
+
+    .toast.success { background: #22c55e; }
+    .toast.error   { background: #ef4444; }
+    .toast.info    { background: #667eea; }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateX(40px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes toastOut {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+
+    /* ============================================
+       レスポンシブ
+    ============================================ */
+    @media (max-width: 480px) {
+      .header h1 { font-size: 2rem; }
+      .filter-btn { padding: 12px 12px; font-size: 0.82rem; }
+      .todo-item { padding: 14px 16px; }
+      .input-area { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- ヘッダー -->
+    <div class="header">
+      <h1><span class="lambda-icon">λ</span>TODO App</h1>
+      <p>Haskell + Scotty で構築されたTODOアプリ</p>
+    </div>
+
+    <!-- メインカード -->
+    <div class="card">
+
+      <!-- 入力エリア -->
+      <div class="input-area">
+        <div class="input-row">
+          <input
+            type="text"
+            id="new-todo-input"
+            placeholder="新しいタスクを入力… (Enter で追加)"
+            maxlength="200"
+          />
+          <button class="btn-add" id="add-btn">追加</button>
+        </div>
+      </div>
+
+      <!-- フィルタータブ -->
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all">
+          すべて <span class="badge" id="badge-all">0</span>
+        </button>
+        <button class="filter-btn" data-filter="active">
+          未完了 <span class="badge" id="badge-active">0</span>
+        </button>
+        <button class="filter-btn" data-filter="completed">
+          完了済み <span class="badge" id="badge-completed">0</span>
+        </button>
+      </div>
+
+      <!-- TODOリスト -->
+      <div class="todo-list" id="todo-list">
+        <div class="loading">
+          <div class="spinner"></div>
+          <span>読み込み中…</span>
+        </div>
+      </div>
+
+      <!-- フッター -->
+      <div class="footer">
+        <div class="footer-stats" id="footer-stats">
+          <span id="active-count">0</span> 件のタスクが残っています
+        </div>
+        <button class="btn-clear" id="clear-completed-btn">完了済みを削除</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- トースト通知コンテナ -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script>
+    // ============================================
+    // 状態管理
+    // ============================================
+    let todos = [];
+    let currentFilter = 'all';
+
+    // ============================================
+    // API クライアント
+    // ============================================
+    const API = {
+      base: '/api/todos',
+
+      async getAll() {
+        const res = await fetch(API.base);
+        if (!res.ok) throw new Error('取得に失敗しました');
+        return res.json();
+      },
+
+      async create(title) {
+        const res = await fetch(API.base, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || '作成に失敗しました');
+        }
+        return res.json();
+      },
+
+      async update(id, data) {
+        const res = await fetch(`${API.base}/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error('更新に失敗しました');
+        return res.json();
+      },
+
+      async toggle(id) {
+        const res = await fetch(`${API.base}/${id}/toggle`, {
+          method: 'PATCH'
+        });
+        if (!res.ok) throw new Error('更新に失敗しました');
+        return res.json();
+      },
+
+      async delete(id) {
+        const res = await fetch(`${API.base}/${id}`, {
+          method: 'DELETE'
+        });
+        if (!res.ok) throw new Error('削除に失敗しました');
+        return res.json();
+      }
+    };
+
+    // ============================================
+    // トースト通知
+    // ============================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 2800);
+    }
+
+    // ============================================
+    // フィルタリング
+    // ============================================
+    function getFilteredTodos() {
+      switch (currentFilter) {
+        case 'active':    return todos.filter(t => t.status === 'active');
+        case 'completed': return todos.filter(t => t.status === 'completed');
+        default:          return todos;
+      }
+    }
+
+    // ============================================
+    // バッジ & 統計の更新
+    // ============================================
+    function updateStats() {
+      const total     = todos.length;
+      const active    = todos.filter(t => t.status === 'active').length;
+      const completed = todos.filter(t => t.status === 'completed').length;
+
+      document.getElementById('badge-all').textContent       = total;
+      document.getElementById('badge-active').textContent    = active;
+      document.getElementById('badge-completed').textContent = completed;
+      document.getElementById('active-count').textContent    = active;
+    }
+
+    // ============================================
+    // 日付フォーマット
+    // ============================================
+    function formatDate(isoStr) {
+      try {
+        const d = new Date(isoStr);
+        return d.toLocaleDateString('ja-JP', {
+          year: 'numeric', month: 'short', day: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch {
+        return isoStr;
+      }
+    }
+
+    // ============================================
+    // TODOリストの描画
+    // ============================================
+    function renderTodos() {
+      const listEl = document.getElementById('todo-list');
+      const filtered = getFilteredTodos();
+
+      if (filtered.length === 0) {
+        const messages = {
+          all:       { icon: '📋', text: 'タスクがありません。新しいタスクを追加してください！' },
+          active:    { icon: '✅', text: '未完了のタスクはありません。' },
+          completed: { icon: '🎉', text: '完了済みのタスクはありません。' }
+        };
+        const m = messages[currentFilter];
+        listEl.innerHTML = `
+          <div class="empty-state">
+            <div class="icon">${m.icon}</div>
+            <p>${m.text}</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .slice()
+        .sort((a, b) => a.id - b.id)
+        .map(todo => `
+          <div class="todo-item ${todo.status === 'completed' ? 'completed' : ''}" data-id="${todo.id}">
+            <button class="check-btn" onclick="toggleTodo(${todo.id})" title="完了/未完了を切り替え">
+              ✓
+            </button>
+            <div class="todo-content">
+              <div class="todo-title" id="title-${todo.id}">${escapeHtml(todo.title)}</div>
+              <div class="todo-date">${formatDate(todo.createdAt)}</div>
+            </div>
+            <div class="actions">
+              <button class="action-btn edit-btn" onclick="startEdit(${todo.id})" title="編集">✏️</button>
+              <button class="action-btn delete-btn" onclick="deleteTodo(${todo.id})" title="削除">🗑️</button>
+            </div>
+          </div>
+        `).join('');
+
+      updateStats();
+    }
+
+    // ============================================
+    // HTML エスケープ
+    // ============================================
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ============================================
+    // 初期ロード
+    // ============================================
+    async function loadTodos() {
+      try {
+        todos = await API.getAll();
+        renderTodos();
+        updateStats();
+      } catch (e) {
+        document.getElementById('todo-list').innerHTML = `
+          <div class="empty-state">
+            <div class="icon">⚠️</div>
+            <p>読み込みに失敗しました</p>
+          </div>
+        `;
+        showToast('タスクの読み込みに失敗しました', 'error');
+      }
+    }
+
+    // ============================================
+    // TODO の追加
+    // ============================================
+    async function addTodo() {
+      const input = document.getElementById('new-todo-input');
+      const title = input.value.trim();
+      if (!title) {
+        input.focus();
+        showToast('タスクのタイトルを入力してください', 'error');
+        return;
+      }
+      try {
+        const newTodo = await API.create(title);
+        todos.push(newTodo);
+        input.value = '';
+        renderTodos();
+        updateStats();
+        showToast('タスクを追加しました', 'success');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    // ============================================
+    // TODO のトグル
+    // ============================================
+    async function toggleTodo(id) {
+      try {
+        const updated = await API.toggle(id);
+        todos = todos.map(t => t.id === id ? updated : t);
+        renderTodos();
+        updateStats();
+        const msg = updated.status === 'completed' ? '完了しました！' : '未完了に戻しました';
+        showToast(msg, 'info');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    // ============================================
+    // 編集モード開始
+    // ============================================
+    function startEdit(id) {
+      const todo = todos.find(t => t.id === id);
+      if (!todo) return;
+
+      const item = document.querySelector(`.todo-item[data-id="${id}"]`);
+      const contentEl = item.querySelector('.todo-content');
+      const actionsEl = item.querySelector('.actions');
+
+      contentEl.innerHTML = `
+        <input
+          class="edit-input"
+          id="edit-input-${id}"
+          value="${escapeHtml(todo.title)}"
+          maxlength="200"
+        />
+        <div class="todo-date">${formatDate(todo.createdAt)}</div>
+      `;
+
+      actionsEl.innerHTML = `
+        <button class="action-btn save-btn" onclick="saveEdit(${id})" title="保存">💾</button>
+        <button class="action-btn cancel-btn" onclick="cancelEdit(${id})" title="キャンセル">✖️</button>
+      `;
+      actionsEl.style.opacity = '1';
+
+      const editInput = document.getElementById(`edit-input-${id}`);
+      editInput.focus();
+      editInput.setSelectionRange(editInput.value.length, editInput.value.length);
+
+      editInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter')  saveEdit(id);
+        if (e.key === 'Escape') cancelEdit(id);
+      });
+    }
+
+    // ============================================
+    // 編集の保存
+    // ============================================
+    async function saveEdit(id) {
+      const input = document.getElementById(`edit-input-${id}`);
+      if (!input) return;
+      const newTitle = input.value.trim();
+      if (!newTitle) {
+        showToast('タイトルを入力してください', 'error');
+        return;
+      }
+      try {
+        const updated = await API.update(id, { title: newTitle });
+        todos = todos.map(t => t.id === id ? updated : t);
+        renderTodos();
+        showToast('タスクを更新しました', 'success');
+      } catch (e) {
+        showToast(e.message, 'error');
+        cancelEdit(id);
+      }
+    }
+
+    // ============================================
+    // 編集のキャンセル
+    // ============================================
+    function cancelEdit(id) {
+      renderTodos();
+    }
+
+    // ============================================
+    // TODO の削除
+    // ============================================
+    async function deleteTodo(id) {
+      try {
+        await API.delete(id);
+        todos = todos.filter(t => t.id !== id);
+        renderTodos();
+        updateStats();
+        showToast('タスクを削除しました', 'info');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    // ============================================
+    // 完了済みの一括削除
+    // ============================================
+    async function clearCompleted() {
+      const completed = todos.filter(t => t.status === 'completed');
+      if (completed.length === 0) {
+        showToast('完了済みのタスクはありません', 'info');
+        return;
+      }
+      try {
+        await Promise.all(completed.map(t => API.delete(t.id)));
+        todos = todos.filter(t => t.status !== 'completed');
+        renderTodos();
+        updateStats();
+        showToast(`${completed.length} 件の完了タスクを削除しました`, 'info');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    // ============================================
+    // イベントリスナー設定
+    // ============================================
+    document.addEventListener('DOMContentLoaded', () => {
+      // TODO追加ボタン
+      document.getElementById('add-btn').addEventListener('click', addTodo);
+
+      // Enterキーで追加
+      document.getElementById('new-todo-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') addTodo();
+      });
+
+      // フィルタータブ
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFilter = btn.dataset.filter;
+          renderTodos();
+        });
+      });
+
+      // 完了済み削除ボタン
+      document.getElementById('clear-completed-btn').addEventListener('click', clearCompleted);
+
+      // 初期ロード
+      loadTodos();
+    });
+  </script>
+</body>
+</html>
